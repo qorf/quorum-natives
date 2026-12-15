@@ -920,18 +920,6 @@ static id AttributeValue(id self, SEL _cmd, NSString* attribute)
     return ((QKAttributeGetter)originalAttributeValue)(self, _cmd, attribute);
 }
 
-/*
-    TEMPORARY: logging to find why the Headings rotor lists nothing
-    (plans: AccessKitMacSteps/12-Outline-Lists-and-Rotor.md, "Open issue").
-    Each place logs at most QK_ROTOR_LOG_LIMIT lines. Remove when the rotor
-    works.
-*/
-#define QK_ROTOR_LOG_LIMIT 20
-static int rotorLogCustom = 0;
-static int rotorLogView = 0;
-static int rotorLogSearch = 0;
-static int rotorLogAllowed = 0;
-
 /* AppKit's search method for rotors (SelectorAllowed), looked up once. */
 static SEL SearchSelector(void)
 {
@@ -947,37 +935,7 @@ static SEL SearchSelector(void)
     method is allowed here for the nodes it is for. Anything else goes to
     AccessKit.
 */
-static BOOL SelectorAllowedInner(id self, SEL _cmd, SEL selector);
-
-/*
-    TEMPORARY: logs each accessibility method VoiceOver asks to use, once
-    for each element role and answer, at most QK_SELECTOR_LOG_LIMIT lines,
-    to learn what it asks a rich text box for: lines, frames of ranges,
-    focus, scrolling (2026-12-15). Remove with the rotor logging.
-*/
-#define QK_SELECTOR_LOG_LIMIT 150
-static NSMutableSet* selectorsLogged = nil;
-
 static BOOL SelectorAllowed(id self, SEL _cmd, SEL selector)
-{
-    BOOL allowed = SelectorAllowedInner(self, _cmd, selector);
-    if (selectorsLogged == nil)
-        selectorsLogged = [NSMutableSet set];
-    if (selectorsLogged.count < QK_SELECTOR_LOG_LIMIT)
-    {
-        NSString* role = [self accessibilityRole];
-        NSString* key = [NSString stringWithFormat:@"%@ %@ %d", NSStringFromSelector(selector), role, allowed];
-        if (![selectorsLogged containsObject:key])
-        {
-            [selectorsLogged addObject:key];
-            NSLog(@"Quorum selector: %@ on %@ (element %@): %@", NSStringFromSelector(selector), role,
-                [self accessibilityIdentifier], allowed ? @"allowed" : @"refused");
-        }
-    }
-    return allowed;
-}
-
-static BOOL SelectorAllowedInner(id self, SEL _cmd, SEL selector)
 {
     // Every element offers the Headings rotor (CustomRotors).
     if (selector == @selector(accessibilityCustomRotors) && hasCustomRotors)
@@ -991,14 +949,7 @@ static BOOL SelectorAllowedInner(id self, SEL _cmd, SEL selector)
         "Loading more items" (2026-12-15).
     */
     if (hasCustomRotors && selector == SearchSelector())
-    {
-        if (rotorLogAllowed < QK_ROTOR_LOG_LIMIT)
-        {
-            rotorLogAllowed++;
-            NSLog(@"Quorum rotor: allowed the search on element %@", [self accessibilityIdentifier]);
-        }
         return YES;
-    }
 
     BOOL ours = (selector == @selector(accessibilityIndex) && hasIndex)
         || (selector == @selector(accessibilityDisclosureLevel) && hasDisclosureLevel)
@@ -1071,7 +1022,6 @@ static BOOL SelectorAllowedInner(id self, SEL _cmd, SEL selector)
 
 // ---------------------------------------------------------------- Headings rotor
 
-
 /*
     Adds the headings under an element, depth first (display order). Text
     areas are entered, since a rich text box holds headings, paragraphs and
@@ -1117,13 +1067,6 @@ static void AddHeadings(id element, NSMutableArray* found, int depth)
     }
 
     id current = parameters.currentItem.targetElement;
-    if (rotorLogSearch < QK_ROTOR_LOG_LIMIT)
-    {
-        rotorLogSearch++;
-        NSLog(@"Quorum rotor: searched, %lu headings from root %@, current %@, direction %ld, filter '%@'",
-            (unsigned long)headings.count, [root accessibilityIdentifier], [current accessibilityIdentifier],
-            (long)parameters.searchDirection, parameters.filterString);
-    }
     NSUInteger place = current == nil ? NSNotFound : [headings indexOfObjectIdenticalTo:current];
     BOOL forward = parameters.searchDirection == NSAccessibilityCustomRotorSearchDirectionNext;
     NSInteger step = forward ? 1 : -1;
@@ -1191,22 +1134,12 @@ static NSArray* HeadingRotors(id root)
 */
 static id CustomRotors(id self, SEL _cmd)
 {
-    if (rotorLogCustom < QK_ROTOR_LOG_LIMIT)
-    {
-        rotorLogCustom++;
-        NSLog(@"Quorum rotor: element %@ (%@) asked for custom rotors", [self accessibilityIdentifier], [self accessibilityRole]);
-    }
     return HeadingRotors(RootOf(self));
 }
 
 /* The view's custom rotors: the Headings rotor, from its first AccessKit element. */
 static id ViewRotors(id self, SEL _cmd)
 {
-    if (rotorLogView < QK_ROTOR_LOG_LIMIT)
-    {
-        rotorLogView++;
-        NSLog(@"Quorum rotor: the view asked for custom rotors");
-    }
     if (nodeClass == Nil)
         return @[];
     for (id child in [self accessibilityChildren])
