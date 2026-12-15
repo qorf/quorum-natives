@@ -25,10 +25,11 @@ int InitializeFreeTypeC() {
     return error;
 }
 
-int LoadFontC(char* font)
+// faceIndex picks the face of a TrueType collection (.ttc), from 0.
+int LoadFontC(char* font, int faceIndex)
 {
     // Load font
-    error = FT_New_Face(library, font, 0, &face);
+    error = FT_New_Face(library, font, (FT_Long)faceIndex, &face);
     if (error == FT_Err_Unknown_File_Format) {
         std::cerr << "Font format is unsupported" << std::endl;
         return 1;
@@ -69,12 +70,13 @@ void DisposeC()
     FT_Done_Face(face);
 }
 
-int GetKerningC(char* current, char* next)
+// current and next are Unicode code points.
+int GetKerningC(int current, int next)
 {
     if (FT_HAS_KERNING(face)) {
         FT_Vector delta;
-        FT_UInt current_index = FT_Get_Char_Index(face, current[0]);
-        FT_UInt next_index = FT_Get_Char_Index(face, next[0]);
+        FT_UInt current_index = FT_Get_Char_Index(face, (FT_ULong)current);
+        FT_UInt next_index = FT_Get_Char_Index(face, (FT_ULong)next);
         FT_Get_Kerning(face, current_index, next_index,
             FT_KERNING_DEFAULT, &delta);
         return (int)(delta.x >> 6);
@@ -107,9 +109,10 @@ int GetMaximumDescentC()
     return face->size->metrics.descender;
 }
 
-int loadCharC(char* symbol)
+// codePoint is a full Unicode code point, so characters above U+FFFF load too.
+int loadCharC(int codePoint)
 {
-    char sym = *symbol;
+    FT_ULong sym = (FT_ULong)codePoint;
     glyph = face->glyph;
 
     // If an error occurs during FT_Load_Char, return 1.
@@ -123,9 +126,10 @@ int loadCharC(char* symbol)
     }
 }
 
-int loadSDFCharC(char* symbol)
+// codePoint is a full Unicode code point, so characters above U+FFFF load too.
+int loadSDFCharC(int codePoint)
 {
-    char sym = *symbol;
+    FT_ULong sym = (FT_ULong)codePoint;
     glyph = face->glyph;
 
     // If an error occurs during FT_Load_Char, return 1.

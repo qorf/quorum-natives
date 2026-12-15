@@ -44,6 +44,10 @@ private:
 	bool CheckEndpointIsUnitEndpoint(_In_ int check, _In_ TextUnit unit, _In_ TEXTATTRIBUTEID specificAttribute);
 	int Walk(_In_ int start, _In_ bool forward, _In_ TextUnit unit, _In_ TEXTATTRIBUTEID specificAttribute, _In_ int count, _Out_ int *walked);
 	wil::unique_variant GetAttributeAtPoint(int start, TEXTATTRIBUTEID attribute);
+	int WalkFormat(_In_ int start, _In_ bool forward, _In_ TEXTATTRIBUTEID specificAttribute, _In_ int count, _Out_ int* walked);
+	bool IsFormatBoundary(_In_ int index);
+	static bool SameAttributeValue(const VARIANT& first, const VARIANT& second);
+	static wil::unique_variant NotSupported();
 
 	// Ref Counter for this COM object
 	ULONG m_refCount;

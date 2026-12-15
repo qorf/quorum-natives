@@ -141,6 +141,30 @@ static jint LoadAccessibilityJavaClasses(JavaVM* vm, void* reserved)
 	ClearLookupException(env);
 	JavaClass_AccessibilityManager.SetSpreadsheetCellText = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "SetSpreadsheetCellText", "(Lquorum/Libraries/Language/Object_;IILjava/lang/String;)V");
 	ClearLookupException(env);
+	// Rich text structure. A Java plugin without these leaves them null,
+	// and TextBoxControl then reports a plain text box.
+	JavaClass_AccessibilityManager.HasTextBoxStructure = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "HasTextBoxStructure", "(Lquorum/Libraries/Interface/Controls/TextBox_;)Z");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.GetTextBoxStyleFlags = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "GetTextBoxStyleFlags", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)I");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.GetTextBoxHeadingLevel = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "GetTextBoxHeadingLevel", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)I");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.GetTextBoxLanguage = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "GetTextBoxLanguage", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)Ljava/lang/String;");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.GetTextBoxBoundaryAfter = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "GetTextBoxBoundaryAfter", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)I");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.GetTextBoxBoundaryBefore = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "GetTextBoxBoundaryBefore", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)I");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.IsTextBoxBlockStart = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "IsTextBoxBlockStart", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)I");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.IsTextBoxLineStart = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "IsTextBoxLineStart", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)I");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.GetTextBoxLinkRange = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "GetTextBoxLinkRange", "(Lquorum/Libraries/Interface/Controls/TextBox_;I)[I");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.IsTextBoxReadOnly = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "IsTextBoxReadOnly", "(Lquorum/Libraries/Interface/Controls/TextBox_;)Z");
+	ClearLookupException(env);
+	JavaClass_AccessibilityManager.GetTextBoxRangeBounds = env->GetStaticMethodID(JavaClass_AccessibilityManager.me, "GetTextBoxRangeBounds", "(Lquorum/Libraries/Interface/Controls/TextBox_;II)[D");
+	ClearLookupException(env);
 
 	// Delete local reference
 	env->DeleteLocalRef(tempLocalClassRef);

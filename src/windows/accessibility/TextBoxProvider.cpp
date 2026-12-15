@@ -117,8 +117,9 @@ IFACEMETHODIMP TextBoxProvider::get_IsReadOnly(BOOL* returnValue)
 	log("TextFieldProvider::get_IsReadOnly Start");
 #endif
 
-	// Currently hard-coded to false -- Quorum text fields can't be read-only in the current version.
-	* returnValue = VARIANT_FALSE;
+	// A text box that can't be edited, such as a read-only RichTextBox,
+	// says so; the Java side asks the TextBox.
+	*returnValue = m_control->IsReadOnly() ? TRUE : FALSE;
 
 #if LOG
 	log("TextFieldProvider::get_IsReadOnly Finish");

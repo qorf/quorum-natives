@@ -3,7 +3,7 @@ extern "C" {
     int InitializeFreeTypeC();
 
 
-    int LoadFontC(char* font); //$quorum_text = function(fontName)
+    int LoadFontC(char* font, int faceIndex); //$quorum_text$quorum_integer = function(fontName, faceIndex)
 
 
     int IsFontAvailableC(char* font); //$quorum_text = function(fontName)
@@ -18,7 +18,7 @@ extern "C" {
     void DisposeC(); // = function()
 
 
-    int GetKerningC(char* current, char* next);
+    int GetKerningC(int current, int next);
 
 
     long GetUnderlinePositionC();
@@ -45,10 +45,10 @@ extern "C" {
     int getBitmapDataC(int* bitmapData);
 
 
-    int loadCharC(char* symbol);
+    int loadCharC(int codePoint);
 
 
-    int loadSDFCharC(char* symbol);
+    int loadSDFCharC(int codePoint);
 
 
     int GetLastError();

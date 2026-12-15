@@ -2,6 +2,7 @@
 
 #include <UIAutomation.h>
 #include <string>
+#include <vector>
 
 #include "jni.h"
 
@@ -49,6 +50,28 @@ inline int CompareEndpointPair(_In_ int endpoint1, _In_ int endpoint2)
 	}
 }
 
+/* The styles and block kinds a character of rich text can have, as bits.
+*  AccessibilityManager.java's GetTextBoxStyleFlags gives them, from the
+*  TextBox's accessible structure; keep the two lists the same.
+*/
+enum TextStyleFlags
+{
+	TextStyle_Strong = 1,
+	TextStyle_Emphasis = 2,
+	TextStyle_Underline = 4,
+	TextStyle_StrikeThrough = 8,
+	TextStyle_Superscript = 16,
+	TextStyle_Subscript = 32,
+	TextStyle_Code = 64,
+	TextStyle_Link = 128,
+	TextStyle_Quote = 256,
+	TextStyle_CodeBlock = 512,
+	TextStyle_ListItem = 1024,
+	TextStyle_OrderedListItem = 2048,
+	TextStyle_Picture = 4096,
+	TextStyle_HeaderCell = 8192
+};
+
 class TextControlBase : public Item
 {
 public:
@@ -63,6 +86,29 @@ public:
 	virtual Range GetSelectionRange() = 0;
 	virtual void Select(const Range& range) = 0;
 	virtual bool IsErrorAtIndex(int index) = 0;
+
+	/* Rich text structure. A text control with no structure, such as a
+	*  TextField or a plain TextBox, keeps these defaults: no styles, no
+	*  boundaries (-1), and no block starts known (-1), so the range
+	*  provider treats it as plain text, as before.
+	*/
+	virtual bool HasStructure() { return false; }
+	virtual int GetStyleFlags(int index) { UNREFERENCED_PARAMETER(index); return 0; }
+	virtual int GetHeadingLevel(int index) { UNREFERENCED_PARAMETER(index); return 0; }
+	virtual std::wstring GetLanguage(int index) { UNREFERENCED_PARAMETER(index); return L""; }
+	virtual int GetBoundaryAfter(int index) { UNREFERENCED_PARAMETER(index); return -1; }
+	virtual int GetBoundaryBefore(int index) { UNREFERENCED_PARAMETER(index); return -1; }
+	// 1 if a block (heading, paragraph, list item...) starts at the index,
+	// 0 if not, -1 if the control has no blocks.
+	virtual int IsBlockStart(int index) { UNREFERENCED_PARAMETER(index); return -1; }
+	// 1 if a character starts a line as drawn, 0 if not, -1 to use the
+	// TextBox's own lines (a rich text box's lines to TextBox are its blocks).
+	virtual int IsLineStart(int index) { UNREFERENCED_PARAMETER(index); return -1; }
+	// The link the index is in, or { -1, -1 } for none.
+	virtual Range GetLinkRange(int index) { UNREFERENCED_PARAMETER(index); return Range(-1, -1); }
+	virtual bool IsReadOnly() { return false; }
+	// One screen rectangle for each drawn line of the range, empty if unknown.
+	virtual std::vector<UiaRect> GetRangeBounds(int start, int end) { UNREFERENCED_PARAMETER(start); UNREFERENCED_PARAMETER(end); return std::vector<UiaRect>(); }
 
 	void NotifySelectionChanged();
 	void NotifyTextChanged();

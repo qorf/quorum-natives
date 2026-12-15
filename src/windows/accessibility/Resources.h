@@ -80,6 +80,22 @@ struct JClass_AccessibilityManager
 	jmethodID GetSpreadsheetCellBounds;
 	jmethodID MoveSpreadsheetTo;
 	jmethodID SetSpreadsheetCellText;
+
+	// Used for a TextBox's rich text structure (TextBoxControl), such as a
+	// RichTextBox's headings, lists, links and styles. Each takes the
+	// TextBox; a plain TextBox reports no structure. The style flags are
+	// the TextStyle_ values in TextControlBase.h.
+	jmethodID HasTextBoxStructure;
+	jmethodID GetTextBoxStyleFlags;
+	jmethodID GetTextBoxHeadingLevel;
+	jmethodID GetTextBoxLanguage;
+	jmethodID GetTextBoxBoundaryAfter;
+	jmethodID GetTextBoxBoundaryBefore;
+	jmethodID IsTextBoxBlockStart;
+	jmethodID IsTextBoxLineStart;
+	jmethodID GetTextBoxLinkRange;
+	jmethodID IsTextBoxReadOnly;
+	jmethodID GetTextBoxRangeBounds;
 };
 struct JClass_TextBox
 {

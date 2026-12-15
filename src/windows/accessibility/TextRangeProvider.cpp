@@ -225,8 +225,33 @@ IFACEMETHODIMP TextRangeProvider::GetAttributeValue(_In_ TEXTATTRIBUTEID textAtt
 // GetBoundingRectangles: Retrieves a collection of bounding rectangles for each fully or partially visible line of text in a text range.
 IFACEMETHODIMP TextRangeProvider::GetBoundingRectangles(_Outptr_result_maybenull_ SAFEARRAY ** pRetVal)
 {
-	UNREFERENCED_PARAMETER(pRetVal);
-	return E_NOTIMPL;
+	// Four numbers per drawn line, left, top, width and height, in screen
+	// pixels, as UI Automation expects. A text box that can't say where its
+	// text is drawn gives an empty array.
+	*pRetVal = NULL;
+	std::vector<UiaRect> rectangles = m_control->GetRangeBounds(m_range.begin, m_range.end);
+
+	SAFEARRAY* numbers = SafeArrayCreateVector(VT_R8, 0, static_cast<ULONG>(rectangles.size() * 4));
+	if (numbers == NULL)
+	{
+		return E_OUTOFMEMORY;
+	}
+	for (size_t i = 0; i < rectangles.size(); i++)
+	{
+		double values[4] = { rectangles[i].left, rectangles[i].top, rectangles[i].width, rectangles[i].height };
+		for (long j = 0; j < 4; j++)
+		{
+			long position = static_cast<long>(i * 4) + j;
+			HRESULT hr = SafeArrayPutElement(numbers, &position, &values[j]);
+			if (FAILED(hr))
+			{
+				SafeArrayDestroy(numbers);
+				return hr;
+			}
+		}
+	}
+	*pRetVal = numbers;
+	return S_OK;
 }
 
 // GetEnclosingElement: Returns the innermost element that encloses the text range. The enclosing element is typically the text provider that supplies the text range.
@@ -471,8 +496,32 @@ bool TextRangeProvider::CheckEndpointIsUnitEndpoint(_In_ int check, _In_ TextUni
 		return m_control->IsBeginningOfToken(check);
 	}
 
-	if (unit == TextUnit_Line || unit == TextUnit_Paragraph)
+	if (unit == TextUnit_Paragraph)
 	{
+		// Rich text has blocks, such as a heading, a paragraph or a list
+		// item, which may be drawn on several lines. Plain text has none,
+		// and a paragraph is a line, as before.
+		int blockStart = m_control->IsBlockStart(check);
+		if (blockStart >= 0)
+		{
+			return blockStart == 1;
+		}
+		auto line = m_control->GetLineIndexOfCharacter(check);
+		return m_control->GetIndexOfLine(line) == check;
+	}
+
+	if (unit == TextUnit_Line)
+	{
+		// The TextBox's lines. With word wrapping on, these are the lines on
+		// screen: a wrapped line has no line separator at its end, but it
+		// still starts where GetIndexOfLine says. A rich text box wraps its
+		// own text, and its lines to TextBox are its blocks, so it says
+		// where its drawn lines start.
+		int lineStart = m_control->IsLineStart(check);
+		if (lineStart >= 0)
+		{
+			return lineStart == 1;
+		}
 		auto line = m_control->GetLineIndexOfCharacter(check);
 		return m_control->GetIndexOfLine(line) == check;
 	}
@@ -485,10 +534,9 @@ bool TextRangeProvider::CheckEndpointIsUnitEndpoint(_In_ int check, _In_ TextUni
 
 	if (unit == TextUnit_Format)
 	{
-		// TextUnit_Format isn't implemented since the text control won't contain formatted text.
-		// At some point it may be possible to implement TextUnit_Format for code highlighting.
-		// For now, if the unit comes in as TextUnit_Format then we say that the EndPoint is a UnitEndPoint.
-		return true;
+		// Plain text is one format run, so every place is its start, as
+		// before. Rich text's runs start where any style starts or ends.
+		return IsFormatBoundary(check);
 	}
 
 	return false;
@@ -498,7 +546,13 @@ int TextRangeProvider::Walk(_In_ int start, _In_ bool forward, _In_ TextUnit uni
 {
 	*walked = 0;
 
-	// Use count of zero to nonotrmalize
+	// Rich text walks its format runs from boundary to boundary.
+	if (unit == TextUnit_Format && m_control->HasStructure())
+	{
+		return WalkFormat(start, forward, specificAttribute, count, walked);
+	}
+
+	// Use count of zero to normalize
 	if (count == 0)
 	{
 		if (CheckEndpointIsUnitEndpoint(start, unit, specificAttribute))
@@ -574,10 +628,185 @@ int TextRangeProvider::Walk(_In_ int start, _In_ bool forward, _In_ TextUnit uni
 	return current;
 }
 
+// Whether a format run starts at an index: the start of the text, or a place
+// where the structure says a style or block starts or ends. A text control
+// with no structure is one run, so every index counts, as before.
+bool TextRangeProvider::IsFormatBoundary(_In_ int index)
+{
+	if (index <= 0 || !m_control->HasStructure())
+	{
+		return true;
+	}
+	int boundary = m_control->GetBoundaryAfter(index - 1);
+	return boundary < 0 || boundary == index;
+}
+
+// Walks format runs. With an attribute, it walks to where that attribute's
+// value changes, skipping boundaries of other styles, so a range that is
+// bold all through isn't reported as mixed weight because italic starts
+// inside it.
+int TextRangeProvider::WalkFormat(_In_ int start, _In_ bool forward, _In_ TEXTATTRIBUTEID specificAttribute, _In_ int count, _Out_ int* walked)
+{
+	*walked = 0;
+	int size = m_control->GetSize();
+	int current = start;
+
+	if (count == 0)
+	{
+		if (IsFormatBoundary(current))
+		{
+			return current;
+		}
+		count = 1;
+	}
+
+	for (int i = 0; i < count; i++)
+	{
+		if ((forward && current >= size) || (!forward && current <= 0))
+		{
+			break;
+		}
+
+		wil::unique_variant startValue;
+		if (specificAttribute != 0)
+		{
+			startValue = GetAttributeAtPoint(forward ? current : current - 1, specificAttribute);
+		}
+
+		bool same = true;
+		do
+		{
+			int next = forward ? m_control->GetBoundaryAfter(current) : m_control->GetBoundaryBefore(current);
+			if (next < 0)
+			{
+				next = forward ? size : 0;
+			}
+			if (next > size)
+			{
+				next = size;
+			}
+			if ((forward && next <= current) || (!forward && next >= current))
+			{
+				// A boundary that doesn't move would loop forever; go to the end.
+				next = forward ? size : 0;
+			}
+			current = next;
+
+			same = false;
+			if (specificAttribute != 0 && current > 0 && current < size)
+			{
+				auto value = GetAttributeAtPoint(forward ? current : current - 1, specificAttribute);
+				same = SameAttributeValue(startValue, value);
+			}
+		} while (same);
+
+		(*walked)++;
+	}
+
+	if (!forward)
+	{
+		*walked = -*walked;
+	}
+	return current;
+}
+
+// Whether two attribute values are the same. "Not supported" and "mixed" are
+// the same object each time, so they compare by pointer.
+bool TextRangeProvider::SameAttributeValue(const VARIANT& first, const VARIANT& second)
+{
+	if (first.vt != second.vt)
+	{
+		return false;
+	}
+	if (first.vt == VT_EMPTY)
+	{
+		return true;
+	}
+	if (first.vt == VT_UNKNOWN)
+	{
+		return first.punkVal == second.punkVal;
+	}
+	VARIANT left = first;
+	VARIANT right = second;
+	return VarCmp(&left, &right, LOCALE_NEUTRAL, 0) == VARCMP_EQ;
+}
+
+wil::unique_variant TextRangeProvider::NotSupported()
+{
+	wil::unique_variant retval;
+	if (SUCCEEDED(UiaGetReservedNotSupportedValue(&retval.punkVal)))
+	{
+		retval.vt = VT_UNKNOWN;
+	}
+	return retval;
+}
+
 wil::unique_variant TextRangeProvider::GetAttributeAtPoint(int start, TEXTATTRIBUTEID attribute)
 {
 	wil::unique_variant retval;
 
+	// The styles and block at this character, from the rich text structure.
+	// A plain text box has none, so these are 0 and its values stay fixed.
+	bool structured = m_control->HasStructure();
+	int styles = structured ? m_control->GetStyleFlags(start) : 0;
+
+	if (attribute == UIA_StyleIdAttributeId)
+	{
+		retval.vt = VT_I4;
+		retval.lVal = StyleId_Normal;
+		int level = structured ? m_control->GetHeadingLevel(start) : 0;
+		if (level >= 1 && level <= 9)
+		{
+			// StyleId_Heading1 to StyleId_Heading9 are consecutive.
+			retval.lVal = StyleId_Heading1 + (level - 1);
+		}
+		else if ((styles & TextStyle_Quote) != 0)
+		{
+			retval.lVal = StyleId_Quote;
+		}
+		else if ((styles & TextStyle_OrderedListItem) != 0)
+		{
+			retval.lVal = StyleId_NumberedList;
+		}
+		else if ((styles & TextStyle_ListItem) != 0)
+		{
+			retval.lVal = StyleId_BulletedList;
+		}
+		return retval;
+	}
+	else if (attribute == UIA_FontWeightAttributeId)
+	{
+		// The weights of LOGFONT: 400 is normal and 700 bold.
+		retval.vt = VT_I4;
+		retval.lVal = ((styles & TextStyle_Strong) != 0) ? FW_BOLD : FW_NORMAL;
+		return retval;
+	}
+	else if (attribute == UIA_IsItalicAttributeId)
+	{
+		retval.vt = VT_BOOL;
+		retval.boolVal = ((styles & TextStyle_Emphasis) != 0) ? VARIANT_TRUE : VARIANT_FALSE;
+		return retval;
+	}
+	else if (attribute == UIA_UnderlineStyleAttributeId)
+	{
+		retval.vt = VT_I4;
+		retval.lVal = ((styles & TextStyle_Underline) != 0) ? TextDecorationLineStyle_Single : TextDecorationLineStyle_None;
+		return retval;
+	}
+	else if (attribute == UIA_FontNameAttributeId || attribute == UIA_FontSizeAttributeId ||
+		attribute == UIA_ForegroundColorAttributeId || attribute == UIA_UnderlineColorAttributeId)
+	{
+		// Not known on this side; better than an empty value, which says
+		// nothing about whether the attribute exists.
+		return NotSupported();
+	}
+
+	// Many attributes are constant across the range, get them here
+	if (attribute == UIA_AnimationStyleAttributeId)
+	{
+		retval.vt = VT_I4;
+		retval.lVal = AnimationStyle_None;
+	}
 	// Many attributes are constant across the range, get them here
 	if (attribute == UIA_AnimationStyleAttributeId)
 	{
@@ -591,8 +820,11 @@ wil::unique_variant TextRangeProvider::GetAttributeAtPoint(int start, TEXTATTRIB
 	}
 	else if (attribute == UIA_BulletStyleAttributeId)
 	{
+		// An item of a bulleted list; a numbered list's numbers aren't
+		// bullets.
 		retval.vt = VT_I4;
-		retval.lVal = BulletStyle_None;
+		bool bulleted = (styles & TextStyle_ListItem) != 0 && (styles & TextStyle_OrderedListItem) == 0;
+		retval.lVal = bulleted ? BulletStyle_FilledRoundBullet : BulletStyle_None;
 	}
 	else if (attribute == UIA_CapStyleAttributeId)
 	{
@@ -601,8 +833,22 @@ wil::unique_variant TextRangeProvider::GetAttributeAtPoint(int start, TEXTATTRIB
 	}
 	else if (attribute == UIA_CultureAttributeId)
 	{
+		// The document's language, such as en or fr-CA, where it has one;
+		// otherwise the user's, as before.
 		retval.vt = VT_I4;
 		retval.lVal = GetThreadLocale();
+		if (structured)
+		{
+			std::wstring language = m_control->GetLanguage(start);
+			if (!language.empty())
+			{
+				LCID culture = LocaleNameToLCID(language.c_str(), 0);
+				if (culture != 0)
+				{
+					retval.lVal = culture;
+				}
+			}
+		}
 	}
 	else if (attribute == UIA_HorizontalTextAlignmentAttributeId)
 	{
@@ -621,19 +867,18 @@ wil::unique_variant TextRangeProvider::GetAttributeAtPoint(int start, TEXTATTRIB
 	}
 	else if (attribute == UIA_IsReadOnlyAttributeId)
 	{
-		// TODO: This should change depending on if the text from quorum is read-only.
 		retval.vt = VT_BOOL;
-		retval.boolVal = VARIANT_FALSE;
+		retval.boolVal = m_control->IsReadOnly() ? VARIANT_TRUE : VARIANT_FALSE;
 	}
 	else if (attribute == UIA_IsSubscriptAttributeId)
 	{
 		retval.vt = VT_BOOL;
-		retval.boolVal = VARIANT_FALSE;
+		retval.boolVal = ((styles & TextStyle_Subscript) != 0) ? VARIANT_TRUE : VARIANT_FALSE;
 	}
 	else if (attribute == UIA_IsSuperscriptAttributeId)
 	{
 		retval.vt = VT_BOOL;
-		retval.boolVal = VARIANT_FALSE;
+		retval.boolVal = ((styles & TextStyle_Superscript) != 0) ? VARIANT_TRUE : VARIANT_FALSE;
 	}
 	else if (attribute == UIA_MarginLeadingAttributeId)
 	{
@@ -672,7 +917,7 @@ wil::unique_variant TextRangeProvider::GetAttributeAtPoint(int start, TEXTATTRIB
 	else if (attribute == UIA_StrikethroughStyleAttributeId)
 	{
 		retval.vt = VT_I4;
-		retval.lVal = TextDecorationLineStyle_None;
+		retval.lVal = ((styles & TextStyle_StrikeThrough) != 0) ? TextDecorationLineStyle_Single : TextDecorationLineStyle_None;
 	}
 	else if (attribute == UIA_TabsAttributeId)
 	{
@@ -683,14 +928,32 @@ wil::unique_variant TextRangeProvider::GetAttributeAtPoint(int start, TEXTATTRIB
 	}
 	else if (attribute == UIA_TextFlowDirectionsAttributeId)
 	{
+		// Left to right, top to bottom: the default flow. This was right
+		// to left before, which was wrong for every Quorum text box.
 		retval.vt = VT_I4;
-		retval.lVal = FlowDirections_RightToLeft;
+		retval.lVal = FlowDirections_Default;
 	}
 	else if (attribute == UIA_LinkAttributeId)
 	{
-		if (SUCCEEDED(UiaGetReservedNotSupportedValue(&retval.punkVal)))
+		// A character in a link gives a text range for the link's text.
+		// UI Automation describes this attribute's value as a range in the
+		// document; a web address has no such target, so the link's own text
+		// stands for it. Whether NVDA, JAWS and Narrator report links from
+		// this, or need child elements instead (the plan's open question 3),
+		// has to be found by testing.
+		Range link = structured ? m_control->GetLinkRange(start) : Range(-1, -1);
+		if (link.begin >= 0 && link.end > link.begin)
 		{
-			retval.vt = VT_UNKNOWN;
+			ITextRangeProvider* linkRange = new TextRangeProvider(m_control, link);
+			if (linkRange != NULL)
+			{
+				retval.vt = VT_UNKNOWN;
+				retval.punkVal = linkRange;
+			}
+		}
+		else
+		{
+			return NotSupported();
 		}
 	}
 	else if (attribute == UIA_IsActiveAttributeId)

@@ -18,10 +18,18 @@ JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTy
 /*
  * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
  * Method:    LoadFontC
- * Signature: (JLjava/lang/String;)J
+ * Signature: (JLjava/lang/String;I)J
  */
 JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadFontC
-  (JNIEnv *, jobject, jlong, jstring);
+  (JNIEnv *, jobject, jlong, jstring, jint);
+
+/*
+ * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
+ * Method:    GetFaceCountC
+ * Signature: (J)I
+ */
+JNIEXPORT jint JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_GetFaceCountC
+  (JNIEnv *, jobject, jlong);
 
 /*
  * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
@@ -42,18 +50,18 @@ JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTyp
 /*
  * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
  * Method:    LoadBitmap
- * Signature: ([JC)Ljava/nio/ByteBuffer;
+ * Signature: ([JIJ)Ljava/nio/ByteBuffer;
  */
 JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadBitmap
-  (JNIEnv *, jobject, jlongArray, jchar, jlong);
+  (JNIEnv *, jobject, jlongArray, jint, jlong);
 
 /*
  * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
  * Method:    LoadSDFBitmap
- * Signature: ([JC)Ljava/nio/ByteBuffer;
+ * Signature: ([JIJ)Ljava/nio/ByteBuffer;
  */
 JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadSDFBitmap
-  (JNIEnv *, jobject, jlongArray, jchar, jlong);
+  (JNIEnv *, jobject, jlongArray, jint, jlong);
 
 /*
  * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy

@@ -715,6 +715,113 @@ JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_Acc
     accesskit_node_set_selected(NodeFrom(node), value == JNI_TRUE);
 }
 
+// ---------------------------------------------------------------- Rich text
+// For text boxes with a structure (TextboxKit). AccessKit's macOS adapter
+// reports these in attributed text, inherited by the runs inside a node.
+
+// A solid decoration (underline or strikethrough) in the text's own color;
+// AccessKit's macOS adapter reports only that the decoration is there.
+static accesskit_text_decoration SolidDecoration(void)
+{
+    accesskit_text_decoration decoration;
+    decoration.style = ACCESSKIT_TEXT_DECORATION_STYLE_SOLID;
+    decoration.color.red = 0;
+    decoration.color.green = 0;
+    decoration.color.blue = 0;
+    decoration.color.alpha = 255;
+    return decoration;
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetFontWeight
+    (JNIEnv* env, jclass type, jlong node, jfloat value)
+{
+    accesskit_node_set_font_weight(NodeFrom(node), value);
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetItalic
+    (JNIEnv* env, jclass type, jlong node)
+{
+    accesskit_node_set_italic(NodeFrom(node));
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetUnderline
+    (JNIEnv* env, jclass type, jlong node)
+{
+    accesskit_node_set_underline(NodeFrom(node), SolidDecoration());
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetStrikethrough
+    (JNIEnv* env, jclass type, jlong node)
+{
+    accesskit_node_set_strikethrough(NodeFrom(node), SolidDecoration());
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetUrl
+    (JNIEnv* env, jclass type, jlong node, jbyteArray text)
+{
+    SetString(env, node, text, accesskit_node_set_url_with_length, accesskit_node_clear_url);
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetLanguage
+    (JNIEnv* env, jclass type, jlong node, jbyteArray text)
+{
+    SetString(env, node, text, accesskit_node_set_language_with_length, accesskit_node_clear_language);
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetListStyle
+    (JNIEnv* env, jclass type, jlong node, jint value)
+{
+    accesskit_node_set_list_style(NodeFrom(node), (accesskit_list_style)value);
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetVerticalOffset
+    (JNIEnv* env, jclass type, jlong node, jint value)
+{
+    accesskit_node_set_vertical_offset(NodeFrom(node), (accesskit_vertical_offset)value);
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetRowCount
+    (JNIEnv* env, jclass type, jlong node, jint value)
+{
+    accesskit_node_set_row_count(NodeFrom(node), ToSize(value));
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetColumnCount
+    (JNIEnv* env, jclass type, jlong node, jint value)
+{
+    accesskit_node_set_column_count(NodeFrom(node), ToSize(value));
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetRowIndex
+    (JNIEnv* env, jclass type, jlong node, jint value)
+{
+    accesskit_node_set_row_index(NodeFrom(node), ToSize(value));
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetColumnIndex
+    (JNIEnv* env, jclass type, jlong node, jint value)
+{
+    accesskit_node_set_column_index(NodeFrom(node), ToSize(value));
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetReadOnly
+    (JNIEnv* env, jclass type, jlong node)
+{
+    accesskit_node_set_read_only(NodeFrom(node));
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetNextOnLine
+    (JNIEnv* env, jclass type, jlong node, jlong id)
+{
+    accesskit_node_set_next_on_line(NodeFrom(node), (accesskit_node_id)id);
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_Node_nativeSetPreviousOnLine
+    (JNIEnv* env, jclass type, jlong node, jlong id)
+{
+    accesskit_node_set_previous_on_line(NodeFrom(node), (accesskit_node_id)id);
+}
+
 // ---------------------------------------------------------------- TreeUpdate
 
 JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Interface_Accessibility_AccessKitBinding_TreeUpdate_nativeWithFocus

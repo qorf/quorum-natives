@@ -1,6 +1,7 @@
 #include "FreeTypeStrategy.h"
 #include "math.h"
 #include "jni.h"
+#include <stdlib.h>
 
 // #include "stdio.h"
 #include <ft2build.h>
@@ -21,7 +22,12 @@ JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTy
     return (jlong)&library;
 }
 
-JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadFontC(JNIEnv * env, jobject jobj, jlong libHandle, jstring text)
+/*
+    Opens one face of a font file. faceIndex picks the face of a TrueType
+    collection (.ttc), counting from 0; a file with one face uses 0.
+    Returns 0 if FreeType can't open it; GetLastError gives FreeType's code.
+*/
+JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadFontC(JNIEnv * env, jobject jobj, jlong libHandle, jstring text, jint faceIndex)
 {
     const char * path;
     
@@ -31,11 +37,28 @@ JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTy
     
     FT_Library *lib = (FT_Library*)libHandle;
     
-    error = FT_New_Face(*lib, path, 0, face);
+    error = FT_New_Face(*lib, path, (FT_Long)faceIndex, face);
+    (*env)->ReleaseStringUTFChars(env, text, path);
     if (error)
+    {
+        free(face);
+        face = NULL;
         return 0;
+    }
     
     return (jlong)face;
+}
+
+/*
+    The number of faces in the opened font's file: more than 1 for a
+    TrueType collection (.ttc), 1 otherwise.
+*/
+JNIEXPORT jint JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_GetFaceCountC(JNIEnv * env, jobject jobj, jlong faceHandle)
+{
+    if (faceHandle == 0)
+        return 0;
+    FT_Face *f = (FT_Face*)faceHandle;
+    return (jint)(*f)->num_faces;
 }
 
 JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_SetSizeC(JNIEnv * env, jobject jobj, jlong faceHandle, jint size)
@@ -60,9 +83,10 @@ JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTyp
     FT_Set_Transform(*f, &matrix, 0);
 }
 
-JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadBitmap(JNIEnv * env, jobject jobj, jlongArray bitmapData, jchar sym, jlong faceHandle)
+JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadBitmap(JNIEnv * env, jobject jobj, jlongArray bitmapData, jint sym, jlong faceHandle)
 {
-    FT_ULong symbol = sym;
+    /* sym is a full Unicode code point, so characters above U+FFFF load too. */
+    FT_ULong symbol = (FT_ULong)sym;
     
     FT_Face *face = (FT_Face*)faceHandle;
     
@@ -92,9 +116,10 @@ JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_Free
     return (*env)->NewDirectByteBuffer(env, glyph->bitmap.buffer, size);
 }
 
-JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadSDFBitmap(JNIEnv * env, jobject jobj, jlongArray bitmapData, jchar sym, jlong faceHandle)
+JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadSDFBitmap(JNIEnv * env, jobject jobj, jlongArray bitmapData, jint sym, jlong faceHandle)
 {
-    FT_ULong symbol = sym;
+    /* sym is a full Unicode code point, so characters above U+FFFF load too. */
+    FT_ULong symbol = (FT_ULong)sym;
     
     FT_Face *face = (FT_Face*)faceHandle;
     
@@ -205,8 +230,12 @@ JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTy
 
 JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_DisposeC(JNIEnv * env, jobject jobj, jlong faceHandle)
 {
+    if (faceHandle == 0)
+        return;
     FT_Face *face = (FT_Face*)faceHandle;
     FT_Done_Face(*face);
+    /* LoadFontC allocated the handle itself. */
+    free(face);
 }
 
 JNIEXPORT jint JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_GetLastError(JNIEnv * env, jobject jobj)

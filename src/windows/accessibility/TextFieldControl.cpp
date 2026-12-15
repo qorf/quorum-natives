@@ -121,9 +121,11 @@ bool TextFieldControl::IsPassword()
 {
 	JNIEnv* env = GetJNIEnv();
 
-	if (env == NULL || javaItem != nullptr)
+	if (env == NULL || javaItem == nullptr)
 	{
-		// If the JNI environment isn't available, we can't call up to it.
+		// If the JNI environment or the Java field isn't available, we can't
+		// call up to it. (This said != nullptr, so a password field always
+		// reported that it wasn't one.)
 		return false;
 	}
 	jboolean value = (jboolean)(env->CallBooleanMethod(this->GetMe(), JavaClass_TextField.IsPassword));
