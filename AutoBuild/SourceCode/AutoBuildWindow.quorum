@@ -12,6 +12,8 @@ use Libraries.Interface.Forms.Grouping
 use Libraries.System.File
 use Libraries.System.Properties
 use Libraries.Containers.Array
+use Libraries.Multitasking.Lines
+use Libraries.Multitasking.Line
 
 /*
     AutoBuildWindow is AutoBuild's window. It is a form: a banner, then a
@@ -25,10 +27,11 @@ use Libraries.Containers.Array
     web on Windows. Uncheck the ones to leave out. The choices are kept in
     Settings.txt for the next time.
 
-    The build runs in this program, so the window stops responding until
-    it's done; a first build downloads several gigabytes. What it's doing
-    shows in Quorum Studio's output, and how each platform went shows here
-    at the end.
+    The build runs as a task (BuildTask) on a line of its own, so the
+    window keeps responding while it runs; a first build downloads several
+    gigabytes. What it's doing shows in Quorum Studio's output, and how each
+    platform went shows here at the end. Closing the window during a build
+    may stop the build part way.
 */
 class AutoBuildWindow is Form
     constant integer WIDTH = 960
@@ -59,9 +62,13 @@ class AutoBuildWindow is Form
 
     boolean building = false
 
-    // The build starts a couple of frames after Build is pressed, so the
-    // window can say it won't respond before it stops.
-    integer framesUntilBuild = -1
+    /*
+        The build running now, or undefined, and the line it runs on, apart
+        from the main line that draws the window.
+    */
+    BuildTask buildTask = undefined
+    Lines lines
+    Line buildLine
 
     action Open
         onMac = properties:IsMac()
@@ -176,20 +183,30 @@ class AutoBuildWindow is Form
 
         building = true
         resultsBox:SetText("")
-        statusLabel:SetText("Building. The window won't respond until it's done; Studio's output shows what it's doing.")
-        framesUntilBuild = 2
+        statusLabel:SetText("Building. Studio's output shows what it's doing.")
+        BuildTask task
+        task:SetBuilder(builder)
+        buildTask = task
+        lines:LineUp(buildTask, buildLine)
     end
 
+    /*
+        Checks each frame whether the build is done, without waiting for it,
+        and then shows how it went. The summary is read only once the task
+        is finished, so the two lines never use it at the same time.
+
+        Attribute: Parameter seconds The seconds since the last frame.
+    */
     action Update(number seconds)
-        if framesUntilBuild <= 0
+        if buildTask = undefined or not buildTask:IsFinished()
             return now
         end
-        framesUntilBuild = framesUntilBuild - 1
-        if framesUntilBuild = 0
-            framesUntilBuild = -1
-            builder:Build()
-            ShowResults(builder:GetSummary())
-            building = false
+        text problem = buildTask:GetProblem()
+        buildTask = undefined
+        building = false
+        ShowResults(builder:GetSummary())
+        if not problem:IsEmpty()
+            statusLabel:SetText("The build stopped: " + problem)
         end
     end
 

@@ -1,0 +1,50 @@
+package Libraries.Build
+
+use Libraries.Multitasking.Task
+
+/*
+    BuildTask runs AutoBuild's whole build (Main:Build) as a Quorum task, on
+    a line of its own, so the window keeps drawing and responding while the
+    natives download and build. The window lines it up when Build is
+    pressed and checks in its Update whether it is done; only then does it
+    read the build's summary.
+*/
+class BuildTask is Task
+    Main builder = undefined
+    text problem = ""
+
+    /*
+        Sets the build to run, with its settings already chosen.
+
+        Attribute: Parameter newBuilder The build to run.
+    */
+    action SetBuilder(Main newBuilder)
+        builder = newBuilder
+    end
+
+    /*
+        Downloads what the chosen platforms need and builds each of them. An
+        error that stops the build is printed and kept for GetProblem.
+    */
+    action Run
+        if builder = undefined
+            return now
+        end
+        check
+            builder:Build()
+        detect failure
+            problem = failure:GetErrorMessage()
+            output "The build stopped: " + problem
+        end
+    end
+
+    /*
+        Returns why the build stopped, or an empty text if it ran to the
+        end. Ask only once the task is finished.
+
+        Attribute: Returns The error's message, or an empty text.
+    */
+    action GetProblem returns text
+        return problem
+    end
+end
