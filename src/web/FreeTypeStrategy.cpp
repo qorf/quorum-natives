@@ -10,10 +10,16 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
+// HARFBUZZ
+#include <hb.h>
+#include <hb-ft.h>
+
 FT_Library library;
 FT_Face face;
 FT_Error error;
 FT_GlyphSlot glyph;
+// The shaper for face, made by CreateShaperC, or null.
+hb_font_t* shaper = nullptr;
 
 int InitializeFreeTypeC() {
     // Initialize FreeType
@@ -194,4 +200,168 @@ int main() {
 int GetLastError()
 {
     return (int)error;
+}
+
+/*
+    Shaping, with HarfBuzz. Nothing above uses these: loadCharC and
+    loadSDFCharC still load one glyph per character.
+*/
+
+// The most font features ShapeC takes, such as "-liga,-calt".
+const unsigned int MAXIMUM_FEATURES = 16;
+
+/*
+    Reads font features separated by commas, such as "-liga,-calt", into
+    list. Returns how many were read; any that HarfBuzz doesn't understand
+    are skipped.
+*/
+static unsigned int ReadFeatures(const char* value, hb_feature_t* list, unsigned int maximum)
+{
+    unsigned int count = 0;
+    if (value == nullptr)
+        return 0;
+
+    const char* start = value;
+    while (*start != 0 && count < maximum)
+    {
+        const char* end = start;
+        while (*end != 0 && *end != ',')
+            end++;
+        if (end > start && hb_feature_from_string(start, (int)(end - start), &list[count]))
+            count++;
+        start = (*end == ',') ? end + 1 : end;
+    }
+    return count;
+}
+
+/*
+    Makes the shaper for the face LoadFontC opened. Dispose it with
+    DisposeShaperC before DisposeC closes the face, since the shaper holds a
+    reference to the face. Returns 0 if it was made, 1 if not.
+*/
+int CreateShaperC()
+{
+    DisposeShaperC();
+    if (face == nullptr)
+        return 1;
+    shaper = hb_ft_font_create_referenced(face);
+    return 0;
+}
+
+void DisposeShaperC()
+{
+    if (shaper != nullptr)
+    {
+        hb_font_destroy(shaper);
+        shaper = nullptr;
+    }
+}
+
+/*
+    Shapes the part of text that starts at start and is length characters
+    long. text holds total UTF-16 units, as JavaScript's strings do, and the
+    text around that part is used as context.
+
+    direction: 0 to guess from the text, 1 left to right, 2 right to left.
+    language: a tag such as "ar" or "ja", or "" to guess.
+    features: such as "-liga,-calt" to turn ligatures off, or "".
+
+    Writes 6 numbers per glyph into result, which holds resultSize numbers:
+    the glyph number (for loadGlyphC), the position in text of the first
+    character it came from, the x and y advance, and the x and y offset.
+    Distances are in 1/64 of a pixel, like getBitmapDataC's advance.
+
+    Returns the number of glyphs, or minus that number if result is too small
+    to hold them (call again with a larger array).
+*/
+int ShapeC(const uint16_t* text, int total, int start, int length, int direction, char* language, char* features, int* result, int resultSize)
+{
+    if (shaper == nullptr)
+        return 0;
+    // Picks up the size SetSizeC gave the face since the last call.
+    hb_ft_font_changed(shaper);
+
+    hb_buffer_t* buffer = hb_buffer_create();
+    hb_buffer_add_utf16(buffer, text, total, (unsigned int)start, length);
+
+    if (direction == 1)
+        hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
+    else if (direction == 2)
+        hb_buffer_set_direction(buffer, HB_DIRECTION_RTL);
+
+    if (language != nullptr && language[0] != 0)
+        hb_buffer_set_language(buffer, hb_language_from_string(language, -1));
+
+    // Fills in whatever is still unset: the script, direction and language.
+    hb_buffer_guess_segment_properties(buffer);
+
+    hb_feature_t list[MAXIMUM_FEATURES];
+    unsigned int featureCount = ReadFeatures(features, list, MAXIMUM_FEATURES);
+    hb_shape(shaper, buffer, list, featureCount);
+
+    unsigned int count = 0;
+    hb_glyph_info_t* info = hb_buffer_get_glyph_infos(buffer, &count);
+    hb_glyph_position_t* position = hb_buffer_get_glyph_positions(buffer, &count);
+
+    if (resultSize < (int)(count * 6))
+    {
+        hb_buffer_destroy(buffer);
+        return -(int)count;
+    }
+
+    for (unsigned int i = 0; i < count; i++)
+    {
+        // After shaping, codepoint holds the glyph number, not a character.
+        result[i * 6] = (int)info[i].codepoint;
+        result[i * 6 + 1] = (int)info[i].cluster;
+        result[i * 6 + 2] = (int)position[i].x_advance;
+        result[i * 6 + 3] = (int)position[i].y_advance;
+        result[i * 6 + 4] = (int)position[i].x_offset;
+        result[i * 6 + 5] = (int)position[i].y_offset;
+    }
+    hb_buffer_destroy(buffer);
+    return (int)count;
+}
+
+// As loadCharC, but by glyph number (from ShapeC) instead of by character.
+int loadGlyphC(int glyphNumber)
+{
+    glyph = face->glyph;
+
+    error = FT_Load_Glyph(face, (FT_UInt)glyphNumber, FT_LOAD_RENDER);
+    if (error) {
+        std::cerr << "Error: FT_Load_Glyph " << error << std::endl;
+        return 1;
+    }
+    return 0;
+}
+
+// As loadSDFCharC, but by glyph number (from ShapeC) instead of by character.
+int loadSDFGlyphC(int glyphNumber)
+{
+    glyph = face->glyph;
+
+    error = FT_Load_Glyph(face, (FT_UInt)glyphNumber, FT_LOAD_DEFAULT);
+    if (error) {
+        std::cerr << "Error loading SDF: FT_Load_Glyph(FT_LOAD_DEFAULT) " << error << std::endl;
+        return 1;
+    }
+
+    // Rendered normally first, then to signed distance fields, for the same
+    // reason as in loadSDFCharC.
+    error = FT_Render_Glyph(glyph, FT_RENDER_MODE_NORMAL);
+    if (error)
+    {
+        std::cerr << "Error loading SDF: FT_Render_Glyph(FT_RENDER_MODE_NORMAL) " << error << std::endl;
+        return 1;
+    }
+
+    error = FT_Render_Glyph(glyph, FT_RENDER_MODE_SDF);
+    if (error)
+    {
+        std::cerr << "Error loading SDF: FT_Render_Glyph(FT_RENDER_MODE_SDF) " << error << std::endl;
+        return 1;
+    }
+
+    return 0;
 }

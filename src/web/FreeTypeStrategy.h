@@ -52,5 +52,20 @@ extern "C" {
 
 
     int GetLastError();
+
+
+    int CreateShaperC(); // = function()
+
+
+    void DisposeShaperC(); // = function()
+
+
+    int ShapeC(const uint16_t* text, int total, int start, int length, int direction, char* language, char* features, int* result, int resultSize);
+
+
+    int loadGlyphC(int glyphNumber);
+
+
+    int loadSDFGlyphC(int glyphNumber);
 }
 

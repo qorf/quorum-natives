@@ -8,6 +8,8 @@
 #include FT_FREETYPE_H
 //#pragma comment(lib, "freetype255b64.lib")
 //#include FT_CACHE_H
+#include <hb.h>
+#include <hb-ft.h>
 
 FT_Library library;
 FT_Face *face;
@@ -236,6 +238,192 @@ JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTyp
     FT_Done_Face(*face);
     /* LoadFontC allocated the handle itself. */
     free(face);
+}
+
+/*
+    Shaping, with HarfBuzz. Nothing above uses these: LoadBitmap and
+    LoadSDFBitmap still load one glyph per character.
+*/
+
+/* The most font features ShapeC takes, such as "-liga,-calt". */
+#define MAXIMUM_FEATURES 16
+
+/*
+    Fills data with a rendered glyph's placement and returns its bitmap, as
+    LoadBitmap and LoadSDFBitmap do.
+*/
+static jobject CopyGlyph(JNIEnv * env, FT_GlyphSlot glyph, jlongArray bitmapData)
+{
+    jlong* data = (jlong*)(*env)->GetPrimitiveArrayCritical(env, bitmapData, 0);
+    data[0] = glyph->bitmap_left;
+    data[1] = glyph->bitmap_top;
+    data[2] = glyph->bitmap.rows;
+    data[3] = glyph->bitmap.width;
+    data[4] = glyph->advance.x;
+    data[5] = glyph->advance.y;
+    (*env)->ReleasePrimitiveArrayCritical(env, bitmapData, data, 0);
+
+    int size = glyph->bitmap.pitch;
+    if (size < 0)
+        size = -size;
+    size *= glyph->bitmap.rows;
+
+    return (*env)->NewDirectByteBuffer(env, glyph->bitmap.buffer, size);
+}
+
+/*
+    Reads font features separated by commas, such as "-liga,-calt", into
+    list. Returns how many were read; any that HarfBuzz doesn't understand
+    are skipped.
+*/
+static unsigned int ReadFeatures(JNIEnv * env, jstring features, hb_feature_t* list, unsigned int maximum)
+{
+    unsigned int count = 0;
+    if (features == NULL)
+        return 0;
+
+    const char* value = (*env)->GetStringUTFChars(env, features, NULL);
+    const char* start = value;
+    while (*start != 0 && count < maximum)
+    {
+        const char* end = start;
+        while (*end != 0 && *end != ',')
+            end++;
+        if (end > start && hb_feature_from_string(start, (int)(end - start), &list[count]))
+            count++;
+        start = (*end == ',') ? end + 1 : end;
+    }
+    (*env)->ReleaseStringUTFChars(env, features, value);
+    return count;
+}
+
+/*
+    A shaper for one face from LoadFontC. Make it after the face is opened,
+    and dispose it with DisposeShaperC before DisposeC closes the face, since
+    the shaper holds a reference to the face. Returns 0 if there is no face.
+*/
+JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_CreateShaperC(JNIEnv * env, jobject jobj, jlong faceHandle)
+{
+    if (faceHandle == 0)
+        return 0;
+    FT_Face *face = (FT_Face*)faceHandle;
+    return (jlong)hb_ft_font_create_referenced(*face);
+}
+
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_DisposeShaperC(JNIEnv * env, jobject jobj, jlong shaperHandle)
+{
+    if (shaperHandle != 0)
+        hb_font_destroy((hb_font_t*)shaperHandle);
+}
+
+/*
+    Shapes the part of text that starts at start and is length characters
+    long. Positions are UTF-16 units, the same as Quorum's text, and the text
+    around that part is used as context.
+
+    direction: 0 to guess from the text, 1 left to right, 2 right to left.
+    language: a tag such as "ar" or "ja", or "" to guess.
+    features: such as "-liga,-calt" to turn ligatures off, or "".
+
+    Writes 6 numbers per glyph into result: the glyph number (for
+    LoadGlyphBitmap), the position in text of the first character it came
+    from, the x and y advance, and the x and y offset. Distances are in 1/64
+    of a pixel, like LoadBitmap's advance.
+
+    Returns the number of glyphs, or minus that number if result is too small
+    to hold them (call again with a larger array).
+*/
+JNIEXPORT jint JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_ShapeC(JNIEnv * env, jobject jobj, jlong shaperHandle, jstring text, jint start, jint length, jint direction, jstring language, jstring features, jintArray result)
+{
+    if (shaperHandle == 0)
+        return 0;
+    hb_font_t *font = (hb_font_t*)shaperHandle;
+    // Picks up the size SetSizeC gave the face since the last call.
+    hb_ft_font_changed(font);
+
+    hb_buffer_t *buffer = hb_buffer_create();
+    const jchar *characters = (*env)->GetStringChars(env, text, NULL);
+    jsize total = (*env)->GetStringLength(env, text);
+    // HarfBuzz copies the characters, so they can be released at once.
+    hb_buffer_add_utf16(buffer, (const uint16_t*)characters, (int)total, (unsigned int)start, (int)length);
+    (*env)->ReleaseStringChars(env, text, characters);
+
+    if (direction == 1)
+        hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
+    else if (direction == 2)
+        hb_buffer_set_direction(buffer, HB_DIRECTION_RTL);
+
+    if (language != NULL)
+    {
+        const char *tag = (*env)->GetStringUTFChars(env, language, NULL);
+        if (tag[0] != 0)
+            hb_buffer_set_language(buffer, hb_language_from_string(tag, -1));
+        (*env)->ReleaseStringUTFChars(env, language, tag);
+    }
+
+    // Fills in whatever is still unset: the script, direction and language.
+    hb_buffer_guess_segment_properties(buffer);
+
+    hb_feature_t list[MAXIMUM_FEATURES];
+    unsigned int featureCount = ReadFeatures(env, features, list, MAXIMUM_FEATURES);
+    hb_shape(font, buffer, list, featureCount);
+
+    unsigned int count = 0;
+    hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
+    hb_glyph_position_t *position = hb_buffer_get_glyph_positions(buffer, &count);
+
+    if ((*env)->GetArrayLength(env, result) < (jsize)(count * 6))
+    {
+        hb_buffer_destroy(buffer);
+        return -(jint)count;
+    }
+
+    jint *out = (jint*)(*env)->GetPrimitiveArrayCritical(env, result, 0);
+    for (unsigned int i = 0; i < count; i++)
+    {
+        // After shaping, codepoint holds the glyph number, not a character.
+        out[i * 6] = (jint)info[i].codepoint;
+        out[i * 6 + 1] = (jint)info[i].cluster;
+        out[i * 6 + 2] = (jint)position[i].x_advance;
+        out[i * 6 + 3] = (jint)position[i].y_advance;
+        out[i * 6 + 4] = (jint)position[i].x_offset;
+        out[i * 6 + 5] = (jint)position[i].y_offset;
+    }
+    (*env)->ReleasePrimitiveArrayCritical(env, result, out, 0);
+    hb_buffer_destroy(buffer);
+    return (jint)count;
+}
+
+/* As LoadBitmap, but by glyph number (from ShapeC) instead of by character. */
+JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadGlyphBitmap(JNIEnv * env, jobject jobj, jlongArray bitmapData, jint glyphNumber, jlong faceHandle)
+{
+    FT_Face *face = (FT_Face*)faceHandle;
+    error = FT_Load_Glyph(*face, (FT_UInt)glyphNumber, FT_LOAD_RENDER);
+    if (error)
+        return NULL;
+    return CopyGlyph(env, (*face)->glyph, bitmapData);
+}
+
+/* As LoadSDFBitmap, but by glyph number (from ShapeC) instead of by character. */
+JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadGlyphSDFBitmap(JNIEnv * env, jobject jobj, jlongArray bitmapData, jint glyphNumber, jlong faceHandle)
+{
+    FT_Face *face = (FT_Face*)faceHandle;
+    FT_GlyphSlot glyph = (*face)->glyph;
+
+    error = FT_Load_Glyph(*face, (FT_UInt)glyphNumber, FT_LOAD_DEFAULT);
+    if (error)
+        return NULL;
+
+    // Rendered normally first, then to signed distance fields, for the same
+    // reason as in LoadSDFBitmap.
+    error = FT_Render_Glyph(glyph, FT_RENDER_MODE_NORMAL);
+    if (error)
+        return NULL;
+    error = FT_Render_Glyph(glyph, FT_RENDER_MODE_SDF);
+    if (error)
+        return NULL;
+
+    return CopyGlyph(env, glyph, bitmapData);
 }
 
 JNIEXPORT jint JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_GetLastError(JNIEnv * env, jobject jobj)

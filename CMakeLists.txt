@@ -103,6 +103,36 @@ if (FREETYPE_CMAKE MATCHES "allnativesv2")
 endif()
 add_subdirectory(download/freetype EXCLUDE_FROM_ALL)
 
+# HarfBuzz, for shaping text: joining Arabic letters, Indic conjuncts,
+# placing marks. Built from the downloaded source as one file, harfbuzz.cc,
+# which compiles only the parts its HAVE_ macros turn on: here FreeType's
+# glue (hb-ft) and nothing else, so no glib, ICU, CoreText or DirectWrite,
+# and nothing is looked up on the build machine. FreeType itself stays built
+# without HarfBuzz (FT_DISABLE_HARFBUZZ above): HarfBuzz uses FreeType, not
+# the other way around.
+if (NOT EXISTS "${CMAKE_SOURCE_DIR}/download/harfbuzz/src/harfbuzz.cc")
+    message(FATAL_ERROR "HarfBuzz is missing. Run AutoBuild once to download it.")
+endif()
+add_library(harfbuzz STATIC EXCLUDE_FROM_ALL download/harfbuzz/src/harfbuzz.cc)
+target_include_directories(harfbuzz PUBLIC download/harfbuzz/src)
+target_compile_definitions(harfbuzz PRIVATE HAVE_FREETYPE=1)
+target_link_libraries(harfbuzz PRIVATE freetype)
+target_compile_options(harfbuzz PRIVATE -O2)
+# HarfBuzz needs C++11, but Microsoft's C++ library needs C++14.
+set_target_properties(harfbuzz PROPERTIES CXX_STANDARD 14)
+if (MSVC)
+    # One file holding all of HarfBuzz has more sections than MSVC allows
+    # by default.
+    target_compile_options(harfbuzz PRIVATE /bigobj)
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        # clang-cl ignores /std:c++14, so it's passed to Clang itself, as
+        # HarfBuzz's own build does.
+        target_compile_options(harfbuzz PRIVATE /clang:-std=c++14)
+        # The Windows SDK's NAN isn't a constant to Clang; see the header.
+        target_compile_options(harfbuzz PRIVATE "/FI${CMAKE_SOURCE_DIR}/src/windows/ConstantNaN.h")
+    endif()
+endif()
+
 if (QUORUM_WEB)
     # The web module: FreeType for Quorum's fonts in the browser. It makes
     # load.js, load.wasm, and load.data, which holds src/web/fonts as
@@ -110,10 +140,10 @@ if (QUORUM_WEB)
     # FreeTypeStrategy.js calls these functions with cwrap. It is built from
     # the same FreeType as the desktop natives, which has the signed
     # distance fields loadSDFCharC needs.
-    set(WEB_EXPORTS "_main,_malloc,_free,_InitializeFreeTypeC,_LoadFontC,_IsFontAvailableC,_SetSizeC,_SetAngleC,_DisposeC,_GetKerningC,_GetUnderlinePositionC,_GetUnderlineThicknessC,_GetLineHeightC,_GetMaximumAscentC,_GetMaximumDescentC,_loadCharC,_loadSDFCharC,_getBitmapC,_getBitmapDataC,_GetLastError")
+    set(WEB_EXPORTS "_main,_malloc,_free,_InitializeFreeTypeC,_LoadFontC,_IsFontAvailableC,_SetSizeC,_SetAngleC,_DisposeC,_GetKerningC,_GetUnderlinePositionC,_GetUnderlineThicknessC,_GetLineHeightC,_GetMaximumAscentC,_GetMaximumDescentC,_loadCharC,_loadSDFCharC,_getBitmapC,_getBitmapDataC,_GetLastError,_CreateShaperC,_DisposeShaperC,_ShapeC,_loadGlyphC,_loadSDFGlyphC")
     add_executable(load src/web/FreeTypeStrategy.cpp)
     set_target_properties(load PROPERTIES SUFFIX ".js")
-    target_link_libraries(load PRIVATE freetype)
+    target_link_libraries(load PRIVATE harfbuzz freetype)
     target_compile_options(load PRIVATE -O3)
     target_link_options(load PRIVATE
         -O3
@@ -255,7 +285,7 @@ if (NOT QUORUM_ANDROID)
         "${QUORUM_JDK}/include"
         "${QUORUM_JDK}/include/${JNI_PLATFORM}")
 endif()
-target_link_libraries(GameEngineCPlugins PRIVATE freetype)
+target_link_libraries(GameEngineCPlugins PRIVATE harfbuzz freetype)
 target_compile_options(GameEngineCPlugins PRIVATE -O2)
 
 if (QUORUM_IOS OR QUORUM_ANDROID)
@@ -286,15 +316,15 @@ endif()
 # libGameEngineCPlugins.so on Android.
 if (QUORUM_IOS)
     # A static library doesn't include the libraries it links to, so
-    # FreeType's, glslang's and MoltenVK's objects are merged into the final
-    # archive.
-    add_dependencies(GameEngineCPlugins freetype glslang glslang-default-resource-limits)
+    # HarfBuzz's, FreeType's, glslang's and MoltenVK's objects are merged into
+    # the final archive.
+    add_dependencies(GameEngineCPlugins harfbuzz freetype glslang glslang-default-resource-limits)
     add_custom_command(TARGET GameEngineCPlugins POST_BUILD
         COMMAND libtool -static -o "${CMAKE_BINARY_DIR}/liballnatives.a"
-                "$<TARGET_FILE:GameEngineCPlugins>" "$<TARGET_FILE:freetype>"
+                "$<TARGET_FILE:GameEngineCPlugins>" "$<TARGET_FILE:harfbuzz>" "$<TARGET_FILE:freetype>"
                 "$<TARGET_FILE:glslang>" "$<TARGET_FILE:glslang-default-resource-limits>"
                 "${QUORUM_MOLTENVK}"
-        COMMENT "Merging FreeType, glslang and MoltenVK into liballnatives.a")
+        COMMENT "Merging HarfBuzz, FreeType, glslang and MoltenVK into liballnatives.a")
 elseif (QUORUM_ANDROID)
     # log for messages, android for the window a Vulkan surface is made on,
     # and the phone's Vulkan.

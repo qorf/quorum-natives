@@ -136,6 +136,12 @@ class Main is NetworkRequestListener, ProcessListener
     constant text EMSDK_PACKAGES = "https://storage.googleapis.com/webassembly/emscripten-releases-builds/deps/"
     constant text FREETYPE = "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.0.tar.gz"
     constant text FREETYPE_NAME = "freetype-2.13.0.tar.gz"
+    // HarfBuzz, for shaping text (joining Arabic letters, Indic conjuncts,
+    // placing marks). GitHub's zip of the release tag, as for glslang, since
+    // the release's own file is .tar.xz, which Deflate doesn't unpack.
+    constant text HARFBUZZ_ZIP = "https://github.com/harfbuzz/harfbuzz/archive/refs/tags/15.2.0.zip"
+    constant text HARFBUZZ_ZIP_NAME = "harfbuzz-15.2.0.zip"
+    constant text HARFBUZZ_FOLDER = "harfbuzz-15.2.0"
 
     constant text MAC_NAME = "Mac.so"
     // One Windows library: the game natives, accessibility and speech.
@@ -307,6 +313,9 @@ class Main is NetworkRequestListener, ProcessListener
         Download(FREETYPE, FREETYPE_NAME)
         RemoveIOSFreeType()
         Deflate(FREETYPE_NAME, DOWNLOADS + "/freetype-2.13.0", DOWNLOADS + "/freetype")
+        output "Downloading HarfBuzz"
+        Download(HARFBUZZ_ZIP, HARFBUZZ_ZIP_NAME)
+        Deflate(HARFBUZZ_ZIP_NAME, DOWNLOADS + "/" + HARFBUZZ_FOLDER, DOWNLOADS + "/harfbuzz")
 
         // The Windows natives need a Windows JDK's JNI headers, even when
         // they are cross-compiled on a Mac.

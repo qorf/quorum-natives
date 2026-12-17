@@ -135,6 +135,46 @@ JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTyp
 JNIEXPORT jint JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_GetLastError
   ( JNIEnv*, jobject);
 
+/*
+ * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
+ * Method:    CreateShaperC
+ * Signature: (J)J
+ */
+JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_CreateShaperC
+  (JNIEnv *, jobject, jlong);
+
+/*
+ * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
+ * Method:    DisposeShaperC
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_DisposeShaperC
+  (JNIEnv *, jobject, jlong);
+
+/*
+ * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
+ * Method:    ShapeC
+ * Signature: (JLjava/lang/String;IIILjava/lang/String;Ljava/lang/String;[I)I
+ */
+JNIEXPORT jint JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_ShapeC
+  (JNIEnv *, jobject, jlong, jstring, jint, jint, jint, jstring, jstring, jintArray);
+
+/*
+ * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
+ * Method:    LoadGlyphBitmap
+ * Signature: ([JIJ)Ljava/nio/ByteBuffer;
+ */
+JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadGlyphBitmap
+  (JNIEnv *, jobject, jlongArray, jint, jlong);
+
+/*
+ * Class:     plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy
+ * Method:    LoadGlyphSDFBitmap
+ * Signature: ([JIJ)Ljava/nio/ByteBuffer;
+ */
+JNIEXPORT jobject JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_LoadGlyphSDFBitmap
+  (JNIEnv *, jobject, jlongArray, jint, jlong);
+
 #ifdef __cplusplus
 }
 #endif
