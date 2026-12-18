@@ -182,6 +182,8 @@ if (WIN32)
     file(GLOB WINDOWS_SOURCES CONFIGURE_DEPENDS
         src/windows/accessibility/*.cpp
         src/windows/speech/*.cpp)
+    # The person's preferred languages, for Libraries.Culture.
+    list(APPEND WINDOWS_SOURCES src/windows/LanguageSettingsWindows.cpp)
     set(QUORUM_WIL "${CMAKE_SOURCE_DIR}/download/wil/include")
     if (NOT EXISTS "${QUORUM_WIL}/wil/com.h")
         message(FATAL_ERROR "WIL is missing from download/wil. Run AutoBuild once to download it.")
@@ -264,7 +266,9 @@ else()
         # The file watcher, through FSEvents (Studio plan FileWatching.md,
         # 2026-11-06). Plain C, so it is kept out of MAC_SOURCES and their
         # -fobjc-arc.
-        set(MAC_C_SOURCES src/mac/FileWatcherMac.c)
+        # The person's preferred languages, for Libraries.Culture. Plain C
+        # too.
+        set(MAC_C_SOURCES src/mac/FileWatcherMac.c src/mac/LanguageSettingsMac.c)
     endif()
     add_library(GameEngineCPlugins MODULE ${NATIVE_SOURCES} ${APPLE_SOURCES} ${MAC_SOURCES} ${MAC_C_SOURCES} ${WINDOWS_SOURCES})
     if (APPLE)

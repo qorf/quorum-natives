@@ -6,6 +6,7 @@
 // #include "stdio.h"
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_MODULE_H
 //#pragma comment(lib, "freetype255b64.lib")
 //#include FT_CACHE_H
 #include <hb.h>
@@ -15,11 +16,29 @@ FT_Library library;
 FT_Face *face;
 FT_Error error;
 
+/*
+    How far, in pixels, the signed distance fields of bordered glyphs reach
+    past each glyph's edge. FreeType's default is 8 and its largest is 32.
+    An outline can only be as wide as the spread, and charts draw a 10 pixel
+    clear area around labels over patterns, times the interface scale, so
+    the largest is used. It must equal the standard library's
+    FontManager:DISTANCE_FIELD_SPREAD, which the bordered font shaders use.
+*/
+#define SDF_SPREAD 32
+
 JNIEXPORT jlong JNICALL Java_plugins_quorum_Libraries_Game_Graphics_Fonts_FreeTypeStrategy_InitFreeType(JNIEnv * env, jobject clazz)
 {
     error = FT_Init_FreeType(&library);
     if (error)
         return 0;
+
+    /*
+        Both SDF renderers: "bsdf" makes fields from bitmaps, as
+        LoadSDFBitmap does, and "sdf" from outlines.
+    */
+    FT_Int spread = SDF_SPREAD;
+    FT_Property_Set(library, "bsdf", "spread", &spread);
+    FT_Property_Set(library, "sdf", "spread", &spread);
     
     return (jlong)&library;
 }

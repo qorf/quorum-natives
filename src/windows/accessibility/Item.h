@@ -11,6 +11,10 @@
 
 class RootItemBase;
 
+// The Windows culture (LCID) for a language tag such as fr-CA, or 0 when the
+// tag is empty or Windows has no LCID for it.
+LCID LanguageTagToCulture(const std::wstring& language) noexcept;
+
 class Item
 {
 public:
@@ -50,6 +54,10 @@ public:
 	const WCHAR* GetName();
 	void SetDescription(_In_ std::wstring description);
 	const WCHAR* GetDescription();
+	// The language the item's text is in, as a tag such as fr-CA, or empty
+	// for the person's own. Reported to UIA as the element's culture.
+	void SetLanguageTag(_In_ std::wstring language);
+	const std::wstring& GetLanguageTag() const noexcept;
     std::wstring GetRoleDescription();
 	jobject GetMe();
 	int GetUniqueId() const noexcept;
@@ -75,6 +83,7 @@ public:
 protected:
 	std::wstring m_ControlName;
 	std::wstring m_ControlDescription;
+	std::wstring m_LanguageTag;
 	jobject javaItem = nullptr;
 	RootItemBase* m_root = nullptr;
 

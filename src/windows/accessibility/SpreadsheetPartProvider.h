@@ -79,6 +79,18 @@ public:
 				retVal->vt = VT_I4;
 				break;
 
+			// A part is in the same language as the control it belongs to.
+			case UIA_CulturePropertyId:
+			{
+				LCID culture = LanguageTagToCulture(m_sheet->GetLanguageTag());
+				if (culture != 0)
+				{
+					retVal->lVal = static_cast<LONG>(culture);
+					retVal->vt = VT_I4;
+				}
+				break;
+			}
+
 			// Said in place of the control type: a cell's name, such as
 			// "C2", or "row" or "column" for a header.
 			case UIA_LocalizedControlTypePropertyId:

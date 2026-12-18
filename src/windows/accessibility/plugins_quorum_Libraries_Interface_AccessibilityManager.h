@@ -48,6 +48,7 @@ JNIEXPORT bool JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityMana
 // General properties & notifications
 JNIEXPORT bool JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityManager_NameChangedNative(JNIEnv*, jobject, jlong item, jstring name);
 JNIEXPORT bool JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityManager_DescriptionChangedNative(JNIEnv*, jobject, jlong item, jstring description);
+JNIEXPORT bool JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityManager_LanguageChangedNative(JNIEnv*, jobject, jlong item, jstring language);
 JNIEXPORT void JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityManager_NotifyClients(JNIEnv* env, jobject obj, jlong item, jstring say, jint type);
 
 //events

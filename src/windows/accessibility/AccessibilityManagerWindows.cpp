@@ -712,6 +712,21 @@ JNIEXPORT bool JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityMana
 	return true;
 }
 
+// The language an item's text is in, such as fr-CA, or empty for the
+// person's own (Item:GetAccessibilityLanguage).
+JNIEXPORT bool JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityManager_LanguageChangedNative(JNIEnv* env, jobject obj, jlong itemPointer, jstring language)
+{
+	// Java strings are UTF-16, as WCHAR is on Windows.
+	const jchar* characters = env->GetStringChars(language, nullptr);
+	std::wstring tag(reinterpret_cast<const wchar_t*>(characters), env->GetStringLength(language));
+	env->ReleaseStringChars(language, characters);
+
+	Item* item = GetItemFromLong(itemPointer);
+	item->SetLanguageTag(std::move(tag));
+
+	return true;
+}
+
 JNIEXPORT bool JNICALL Java_plugins_quorum_Libraries_Interface_AccessibilityManager_ButtonInvoked(JNIEnv*, jobject, jlong buttonPointer)
 {
 	ButtonControl* button = static_cast<ButtonControl*>(GetItemFromLong(buttonPointer));

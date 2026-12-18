@@ -834,9 +834,15 @@ wil::unique_variant TextRangeProvider::GetAttributeAtPoint(int start, TEXTATTRIB
 	else if (attribute == UIA_CultureAttributeId)
 	{
 		// The document's language, such as en or fr-CA, where it has one;
+		// otherwise the control's (Item:GetAccessibilityLanguage), and
 		// otherwise the user's, as before.
 		retval.vt = VT_I4;
 		retval.lVal = GetThreadLocale();
+		LCID controlCulture = LanguageTagToCulture(m_control->GetLanguageTag());
+		if (controlCulture != 0)
+		{
+			retval.lVal = controlCulture;
+		}
 		if (structured)
 		{
 			std::wstring language = m_control->GetLanguage(start);

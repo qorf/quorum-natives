@@ -70,6 +70,12 @@ public:
 				SetBstrPropertyValueIfNotEmpty(retVal, m_control->GetDescription());
 				break;
 
+			// The language the item's text is in; left empty, so UIA uses
+			// the person's own, when nothing says.
+			case UIA_CulturePropertyId:
+				SetCulturePropertyValue(retVal, m_control->GetLanguageTag());
+				break;
+
 			case UIA_ControlTypePropertyId:
 				retVal->lVal = static_cast<DerivedT*>(this)->GetControlType();
 				retVal->vt = VT_I4;
@@ -247,6 +253,16 @@ protected:
 	bool IsPatternSupported(PATTERNID /* patternId */) const noexcept
 	{
 		return false;
+	}
+
+	void SetCulturePropertyValue(_Out_ VARIANT* retVal, const std::wstring& language)
+	{
+		LCID culture = LanguageTagToCulture(language);
+		if (culture != 0)
+		{
+			retVal->lVal = static_cast<LONG>(culture);
+			retVal->vt = VT_I4;
+		}
 	}
 
 	void SetBstrPropertyValueIfNotEmpty(_Out_ VARIANT* retVal, const wchar_t* string)

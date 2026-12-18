@@ -178,6 +178,42 @@ const WCHAR* Item::GetDescription()
 	return m_ControlDescription.c_str();
 }
 
+LCID LanguageTagToCulture(const std::wstring& language) noexcept
+{
+	if (language.empty())
+	{
+		return 0;
+	}
+	return LocaleNameToLCID(language.c_str(), 0);
+}
+
+void Item::SetLanguageTag(_In_ std::wstring language)
+{
+	if (language == m_LanguageTag)
+	{
+		return;
+	}
+	LCID oldCulture = LanguageTagToCulture(m_LanguageTag);
+	m_LanguageTag = std::move(language);
+	LCID newCulture = LanguageTagToCulture(m_LanguageTag);
+
+	if (oldCulture != newCulture && IsReadyForEvents())
+	{
+		VARIANT oldValue, newValue;
+		oldValue.vt = VT_I4;
+		oldValue.lVal = static_cast<LONG>(oldCulture);
+		newValue.vt = VT_I4;
+		newValue.lVal = static_cast<LONG>(newCulture);
+		const auto provider = GetProviderSimple();
+		UiaRaiseAutomationPropertyChangedEvent(provider.get(), UIA_CulturePropertyId, oldValue, newValue);
+	}
+}
+
+const std::wstring& Item::GetLanguageTag() const noexcept
+{
+	return m_LanguageTag;
+}
+
 jobject Item::GetMe()
 {
 	return javaItem;
